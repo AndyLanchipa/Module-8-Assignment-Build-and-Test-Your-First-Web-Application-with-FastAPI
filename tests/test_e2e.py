@@ -10,8 +10,17 @@ import time
 import subprocess
 import threading
 import requests
+import socket
 from playwright.async_api import async_playwright, Page, Browser
 from playwright.sync_api import sync_playwright
+
+def find_free_port():
+    """Find a free port to use for testing"""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(('', 0))
+        s.listen(1)
+        port = s.getsockname()[1]
+    return port
 
 class TestCalculatorE2E:
     """End-to-end tests for the calculator web interface"""
@@ -23,9 +32,13 @@ class TestCalculatorE2E:
         import threading
         from main import app
         
+        # Find a free port
+        cls.test_port = find_free_port()
+        cls.base_url = f"http://127.0.0.1:{cls.test_port}"
+        
         # Start server in a separate thread
         def run_server():
-            uvicorn.run(app, host="127.0.0.1", port=8000, log_level="critical")
+            uvicorn.run(app, host="127.0.0.1", port=cls.test_port, log_level="critical")
         
         cls.server_thread = threading.Thread(target=run_server, daemon=True)
         cls.server_thread.start()
@@ -34,7 +47,7 @@ class TestCalculatorE2E:
         max_retries = 30
         for i in range(max_retries):
             try:
-                response = requests.get("http://127.0.0.1:8000/health", timeout=1)
+                response = requests.get(f"{cls.base_url}/health", timeout=1)
                 if response.status_code == 200:
                     break
             except:
@@ -47,16 +60,21 @@ class TestCalculatorE2E:
         with sync_playwright() as p:
             browser = p.chromium.launch()
             page = browser.new_page()
-            page.goto("http://127.0.0.1:8000")
+            page.goto(self.base_url)
             
             # Check that the page title is correct
-            assert "FastAPI Calculator" in page.title()
+            if "FastAPI Calculator" not in page.title():
+                raise AssertionError(f"Expected 'FastAPI Calculator' in title, got: {page.title()}")
             
             # Check that form elements are present
-            assert page.locator("#operandA").is_visible()
-            assert page.locator("#operandB").is_visible()
-            assert page.locator("#operation").is_visible()
-            assert page.locator("button[type='submit']").is_visible()
+            if not page.locator("#operandA").is_visible():
+                raise AssertionError("Operand A input not visible")
+            if not page.locator("#operandB").is_visible():
+                raise AssertionError("Operand B input not visible")
+            if not page.locator("#operation").is_visible():
+                raise AssertionError("Operation select not visible")
+            if not page.locator("button[type='submit']").is_visible():
+                raise AssertionError("Submit button not visible")
             
             browser.close()
     
@@ -65,7 +83,7 @@ class TestCalculatorE2E:
         with sync_playwright() as p:
             browser = p.chromium.launch()
             page = browser.new_page()
-            page.goto("http://127.0.0.1:8000")
+            page.goto(self.base_url)
             
             # Fill in the form for addition
             page.fill("#operandA", "15")
@@ -80,11 +98,13 @@ class TestCalculatorE2E:
             
             # Check the result
             result_text = page.locator("#result").inner_text()
-            assert "15 + 25 = 40" in result_text
+            if "15 + 25 = 40" not in result_text:
+                raise AssertionError(f"Expected '15 + 25 = 40' in result, got: {result_text}")
             
             # Check that history is updated
             history_text = page.locator("#historyList").inner_text()
-            assert "15 + 25 = 40" in history_text
+            if "15 + 25 = 40" not in history_text:
+                raise AssertionError(f"Expected '15 + 25 = 40' in history, got: {history_text}")
             
             browser.close()
     
@@ -93,7 +113,7 @@ class TestCalculatorE2E:
         with sync_playwright() as p:
             browser = p.chromium.launch()
             page = browser.new_page()
-            page.goto("http://127.0.0.1:8000")
+            page.goto(self.base_url)
             
             # Fill in the form for subtraction
             page.fill("#operandA", "50")
@@ -108,7 +128,8 @@ class TestCalculatorE2E:
             
             # Check the result
             result_text = page.locator("#result").inner_text()
-            assert "50 - 20 = 30" in result_text
+            if "50 - 20 = 30" not in result_text:
+                raise AssertionError(f"Expected '50 - 20 = 30' in result, got: {result_text}")
             
             browser.close()
     
@@ -117,7 +138,7 @@ class TestCalculatorE2E:
         with sync_playwright() as p:
             browser = p.chromium.launch()
             page = browser.new_page()
-            page.goto("http://127.0.0.1:8000")
+            page.goto(self.base_url)
             
             # Fill in the form for multiplication
             page.fill("#operandA", "7")
@@ -132,7 +153,8 @@ class TestCalculatorE2E:
             
             # Check the result
             result_text = page.locator("#result").inner_text()
-            assert "7 × 8 = 56" in result_text
+            if "7 × 8 = 56" not in result_text:
+                raise AssertionError(f"Expected '7 × 8 = 56' in result, got: {result_text}")
             
             browser.close()
     
@@ -141,7 +163,7 @@ class TestCalculatorE2E:
         with sync_playwright() as p:
             browser = p.chromium.launch()
             page = browser.new_page()
-            page.goto("http://127.0.0.1:8000")
+            page.goto(self.base_url)
             
             # Fill in the form for division
             page.fill("#operandA", "100")
@@ -156,7 +178,8 @@ class TestCalculatorE2E:
             
             # Check the result
             result_text = page.locator("#result").inner_text()
-            assert "100 ÷ 4 = 25" in result_text
+            if "100 ÷ 4 = 25" not in result_text:
+                raise AssertionError(f"Expected '100 ÷ 4 = 25' in result, got: {result_text}")
             
             browser.close()
     
@@ -165,7 +188,7 @@ class TestCalculatorE2E:
         with sync_playwright() as p:
             browser = p.chromium.launch()
             page = browser.new_page()
-            page.goto("http://127.0.0.1:8000")
+            page.goto(self.base_url)
             
             # Fill in the form for power
             page.fill("#operandA", "3")
@@ -180,7 +203,8 @@ class TestCalculatorE2E:
             
             # Check the result
             result_text = page.locator("#result").inner_text()
-            assert "3 ^ 4 = 81" in result_text
+            if "3 ^ 4 = 81" not in result_text:
+                raise AssertionError(f"Expected '3 ^ 4 = 81' in result, got: {result_text}")
             
             browser.close()
     
@@ -189,7 +213,7 @@ class TestCalculatorE2E:
         with sync_playwright() as p:
             browser = p.chromium.launch()
             page = browser.new_page()
-            page.goto("http://127.0.0.1:8000")
+            page.goto(self.base_url)
             
             # Fill in the form for modulo
             page.fill("#operandA", "17")
@@ -204,7 +228,8 @@ class TestCalculatorE2E:
             
             # Check the result
             result_text = page.locator("#result").inner_text()
-            assert "17 % 5 = 2" in result_text
+            if "17 % 5 = 2" not in result_text:
+                raise AssertionError(f"Expected '17 % 5 = 2' in result, got: {result_text}")
             
             browser.close()
     
@@ -213,7 +238,7 @@ class TestCalculatorE2E:
         with sync_playwright() as p:
             browser = p.chromium.launch()
             page = browser.new_page()
-            page.goto("http://127.0.0.1:8000")
+            page.goto(self.base_url)
             
             # Fill in the form for division by zero
             page.fill("#operandA", "10")
@@ -228,14 +253,18 @@ class TestCalculatorE2E:
             
             # Check that error message is shown
             result_element = page.locator("#result")
-            assert result_element.is_visible()
+            if not result_element.is_visible():
+                raise AssertionError("Result element should be visible")
             
             # Check that the result has error styling
-            assert "error" in result_element.get_attribute("class")
+            class_attr = result_element.get_attribute("class")
+            if "error" not in class_attr:
+                raise AssertionError(f"Expected 'error' class, got: {class_attr}")
             
             # Check error message content
             result_text = result_element.inner_text()
-            assert "Cannot divide by zero" in result_text
+            if "Cannot divide by zero" not in result_text:
+                raise AssertionError(f"Expected 'Cannot divide by zero' in result, got: {result_text}")
             
             browser.close()
     
