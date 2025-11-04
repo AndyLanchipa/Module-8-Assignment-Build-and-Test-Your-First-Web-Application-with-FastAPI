@@ -57,10 +57,29 @@ jobs:
 
     - name: Run end-to-end tests
       run: |
-        # Kill any existing processes and run E2E tests with built-in server
+        # Kill any existing processes on port 8000
         sudo lsof -ti:8000 | xargs sudo kill -9 || true
-        sleep 3
-        pytest tests/test_e2e.py -v --tb=short
+        sleep 2
+        # Start the application in background
+        python main.py &
+        APP_PID=$!
+        echo "Started app with PID: $APP_PID"
+        # Wait for the application to be ready using Python
+        for i in {1..30}; do
+          if python -c "import requests; requests.get('http://localhost:8000/health')" 2>/dev/null; then
+            echo "Application is ready"
+            break
+          fi
+          echo "Waiting for app to start... ($i/30)"
+          sleep 2
+        done
+        # Run E2E tests
+        pytest tests/test_e2e.py -v --tb=short || TEST_EXIT_CODE=$?
+        # Kill the application
+        kill $APP_PID || true
+        sleep 2
+        # Exit with test result
+        exit ${TEST_EXIT_CODE:-0}
       env:
         PYTHONPATH: .
 
